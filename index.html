@@ -959,8 +959,8 @@ button:hover {
 
         </button>
 
-        <button class="btn-secondary" onclick="mostrarResumenAsociado()">
-            🔎 Resumen de Asociado
+        <button class="btn-secondary" onclick="mostrarMenuResumen()">
+            🔎 Resumen
         </button>
 
 
@@ -997,6 +997,13 @@ button:hover {
 
     </p>
 
+
+    <div class="dashboard-section" style="margin-top:0;">
+        <label for="filtroLocalDashboard">Filtrar Dashboard por local</label>
+        <select id="filtroLocalDashboard" onchange="aplicarFiltroLocalDashboard()" style="width:100%;max-width:420px;">
+            <option value="">Todos los locales</option>
+        </select>
+    </div>
 
     <!-- RESUMEN GENERAL -->
 
@@ -1081,27 +1088,6 @@ button:hover {
                 id="satisfactorioSuperior">
 
                 —
-
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- RESULTADOS POR LOCAL -->
-
-    <div class="dashboard-section">
-
-        <h3>
-            📍 Resultados por local
-        </h3>
-
-        <div id="resultadosLocales">
-
-            <div class="empty">
-
-                Los resultados aparecerán aquí.
 
             </div>
 
@@ -1438,13 +1424,38 @@ button:hover {
 
 </div>
 
+<div id="menuResumen" class="card hidden">
+    <h2>🔎 Resumen de evaluaciones</h2>
+    <p style="text-align:center;margin-bottom:22px;">Seleccioná el tipo de resumen que querés consultar.</p>
+    <div class="buttons" style="justify-content:center;flex-wrap:wrap;">
+        <button class="btn-primary" onclick="mostrarResumenAsociado()">👤 Resumen del Asociado</button>
+        <button class="btn-secondary" onclick="mostrarResumenRestaurante()">🏪 Resumen por Restaurante</button>
+    </div>
+    <div class="buttons"><button class="btn-secondary" onclick="volverDesdeMenuResumen()">← Volver al inicio</button></div>
+</div>
+
 <div id="resumenAsociado" class="card hidden">
-    <h2>🔎 Resumen de Asociado</h2>
+    <h2>🔎 Resumen del Asociado</h2>
     <p style="text-align:center;margin-bottom:20px;">Consultá el historial individual y los conocimientos que necesitan refuerzo.</p>
     <label for="busquedaAsociado">Nombre del asociado</label>
     <input id="busquedaAsociado" type="search" placeholder="Escribí el nombre del asociado..." oninput="buscarResumenAsociado()" style="width:100%;padding:12px;margin:12px 0 18px;border:1px solid #ddd;border-radius:8px;box-sizing:border-box;">
     <div id="contenidoResumenAsociado" aria-live="polite"><div class="empty">Escribí un nombre para consultar sus evaluaciones.</div></div>
     <div class="buttons"><button class="btn-secondary" onclick="volverDesdeResumen()">← Volver</button></div>
+</div>
+
+<div id="resumenRestaurante" class="card hidden">
+    <h2>🏪 Resumen por Restaurante</h2>
+    <p style="text-align:center;margin-bottom:20px;">Seleccioná un local para consultar sus indicadores y asociados evaluados.</p>
+    <label for="filtroRestauranteResumen">Local</label>
+    <select id="filtroRestauranteResumen" onchange="renderizarResumenRestaurante()" style="width:100%;margin:10px 0 20px;">
+        <option value="">Seleccione un local</option>
+        <option value="Popeyes Luque">Popeyes Luque</option>
+        <option value="Popeyes Mburucuya">Popeyes Mburucuya</option>
+        <option value="Popeyes Sanber">Popeyes Sanber</option>
+        <option value="Popeyes Galería">Popeyes Galería</option>
+    </select>
+    <div id="contenidoResumenRestaurante"><div class="empty">Seleccioná un local para ver su resumen.</div></div>
+    <div class="buttons"><button class="btn-secondary" onclick="volverDesdeResumenRestaurante()">← Volver</button></div>
 </div>
 
 </div>
@@ -1749,6 +1760,9 @@ function iniciarEvaluacion() {
     const asociado =
         document.getElementById("asociado")
         .value.trim();
+
+    const fechaIngreso =
+        document.getElementById("fechaIngreso").value;
 
 
     const local =
@@ -2468,6 +2482,7 @@ function mostrarDashboard() {
 
     document.getElementById("historial")
         .classList.add("hidden");
+    ["menuResumen","resumenAsociado","resumenRestaurante"].forEach(id => document.getElementById(id).classList.add("hidden"));
 
 
     document.getElementById("dashboard")
@@ -2513,10 +2528,10 @@ function mostrarDashboard() {
    CALLBACK DASHBOARD
 ========================================= */
 
+let registrosDashboard = [];
+
 function callbackDashboard(data) {
-
-
-    if (!data.success) {
+    if (!data || !data.success) {
 
 
         document.getElementById(
@@ -2548,18 +2563,20 @@ function callbackDashboard(data) {
 
 
         return;
-
     }
 
+    registrosDashboard = (data.evaluaciones || []).filter(esEvaluacionValida);
+    const select = document.getElementById("filtroLocalDashboard");
+    const localActual = select.value;
+    const localesDisponibles = [...new Set(registrosDashboard.map(e => String(e.local || "").trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, "es"));
+    select.innerHTML = '<option value="">Todos los locales</option>' + localesDisponibles.map(local => '<option value="'+escaparResumen(local)+'">'+escaparResumen(local)+'</option>').join("");
+    if (localesDisponibles.includes(localActual)) select.value = localActual;
+    aplicarFiltroLocalDashboard();
+}
 
-    /*
-       Filtramos registros inválidos
-       antes de hacer cualquier cálculo.
-    */
-
-    const evaluaciones =
-        (data.evaluaciones || [])
-            .filter(esEvaluacionValida);
+function aplicarFiltroLocalDashboard() {
+    const localSeleccionado = document.getElementById("filtroLocalDashboard").value;
+    const evaluaciones = registrosDashboard.filter(e => !localSeleccionado || String(e.local || "").trim() === localSeleccionado);
 
 
     /* ================================
@@ -2704,204 +2721,7 @@ function callbackDashboard(data) {
 
 
 
-    /* =========================================
-       RESULTADOS POR LOCAL
-    ========================================= */
-
-    const locales = {};
-
-
-    evaluaciones.forEach(e => {
-
-
-        const local =
-            String(
-                e.local || ""
-            ).trim();
-
-
-        if (!local) {
-
-            return;
-
-        }
-
-
-        if (!locales[local]) {
-
-            locales[local] = {
-
-                evaluaciones: 0,
-
-                sumaPuntajes: 0,
-
-                evaluacionesConPuntaje: 0,
-
-                satisfactorias: 0
-
-            };
-
-        }
-
-
-        const puntaje =
-            convertirPuntaje(
-                e.puntaje
-            );
-
-
-        locales[local]
-            .evaluaciones++;
-
-
-        if (!isNaN(puntaje)) {
-
-
-            locales[local]
-                .sumaPuntajes +=
-                puntaje;
-
-
-            locales[local]
-                .evaluacionesConPuntaje++;
-
-
-            if (puntaje >= 80) {
-
-                locales[local]
-                    .satisfactorias++;
-
-            }
-
-        }
-
-    });
-
-
-    let htmlLocales = `
-
-        <table class="history-table">
-
-            <thead>
-
-                <tr>
-
-                    <th>Local</th>
-
-                    <th>Evaluaciones</th>
-
-                    <th>Promedio</th>
-
-                    <th>Satisfactorio o superior</th>
-
-                </tr>
-
-            </thead>
-
-            <tbody>
-
-    `;
-
-
-    Object.keys(locales).forEach(local => {
-
-
-        const datos =
-            locales[local];
-
-
-        const promedioLocal =
-            datos.evaluacionesConPuntaje > 0
-
-                ? datos.sumaPuntajes /
-                  datos.evaluacionesConPuntaje
-
-                : 0;
-
-
-        const porcentajeSatisfactorioLocal =
-            datos.evaluaciones > 0
-
-                ? (
-                    datos.satisfactorias /
-                    datos.evaluaciones
-                ) * 100
-
-                : 0;
-
-
-        htmlLocales += `
-
-            <tr>
-
-                <td>
-                    <strong>
-                        ${local}
-                    </strong>
-                </td>
-
-                <td>
-                    ${datos.evaluaciones}
-                </td>
-
-                <td>
-                    <strong>
-                        ${Math.round(
-                            promedioLocal
-                        )}%
-                    </strong>
-                </td>
-
-                <td>
-                    ${Math.round(
-                        porcentajeSatisfactorioLocal
-                    )}%
-                </td>
-
-            </tr>
-
-        `;
-
-    });
-
-
-    if (
-        Object.keys(locales).length === 0
-    ) {
-
-
-        htmlLocales = `
-
-            <div class="empty">
-
-                No hay resultados válidos por local.
-
-            </div>
-
-        `;
-
-    }
-
-    else {
-
-
-        htmlLocales += `
-
-                </tbody>
-
-            </table>
-
-        `;
-
-    }
-
-
-    document.getElementById(
-        "resultadosLocales"
-    )
-        .innerHTML =
-        htmlLocales;
-
+    // El detalle comparativo por local se consulta en "Resumen por Restaurante".
 
 
     /* =========================================
@@ -3544,6 +3364,63 @@ function volverInicioDashboard() {
 
 
 /* =========================================
+   MENÚ DE RESÚMENES Y RESUMEN POR LOCAL
+========================================= */
+let registrosResumenRestaurante = [];
+let resumenRestauranteCargado = false;
+
+function mostrarMenuResumen() {
+    ["inicio","evaluacion","resultado","dashboard","historial","resumenAsociado","resumenRestaurante"].forEach(id => document.getElementById(id).classList.add("hidden"));
+    document.getElementById("menuResumen").classList.remove("hidden");
+}
+function volverDesdeMenuResumen() {
+    document.getElementById("menuResumen").classList.add("hidden");
+    document.getElementById("inicio").classList.remove("hidden");
+}
+function cargarRegistrosResumenRestaurante(callback) {
+    if (resumenRestauranteCargado) { callback(); return; }
+    document.getElementById("contenidoResumenRestaurante").innerHTML = '<div class="loading">Cargando evaluaciones...</div>';
+    const script = document.createElement("script");
+    script.src = URL_SCRIPT + "?accion=historial&callback=callbackResumenRestaurante";
+    script.onerror = () => { document.getElementById("contenidoResumenRestaurante").innerHTML = '<div class="empty">No se pudo conectar con el historial. Intentá nuevamente.</div>'; };
+    window._callbackResumenRestaurantePendiente = callback;
+    document.body.appendChild(script);
+}
+function callbackResumenRestaurante(data) {
+    if (!data || !data.success) { document.getElementById("contenidoResumenRestaurante").innerHTML = '<div class="empty">No se pudo cargar el historial.</div>'; return; }
+    registrosResumenRestaurante = (data.evaluaciones || []).filter(esEvaluacionValida);
+    resumenRestauranteCargado = true;
+    if (typeof window._callbackResumenRestaurantePendiente === "function") window._callbackResumenRestaurantePendiente();
+}
+function mostrarResumenRestaurante() {
+    ["inicio","evaluacion","resultado","dashboard","historial","menuResumen","resumenAsociado"].forEach(id => document.getElementById(id).classList.add("hidden"));
+    document.getElementById("resumenRestaurante").classList.remove("hidden");
+    cargarRegistrosResumenRestaurante(renderizarResumenRestaurante);
+}
+function renderizarResumenRestaurante() {
+    const local = document.getElementById("filtroRestauranteResumen").value;
+    const destino = document.getElementById("contenidoResumenRestaurante");
+    if (!local) { destino.innerHTML = '<div class="empty">Seleccioná un local para ver su resumen.</div>'; return; }
+    const registros = registrosResumenRestaurante.filter(e => String(e.local || "").trim() === local);
+    if (!registros.length) { destino.innerHTML = '<div class="empty">Todavía no hay evaluaciones registradas para '+escaparResumen(local)+'.</div>'; return; }
+    const puntajes = registros.map(e => convertirPuntaje(e.puntaje)).filter(Number.isFinite);
+    const promedio = puntajes.length ? Math.round(puntajes.reduce((a,b)=>a+b,0)/puntajes.length) : 0;
+    const satisfactorias = puntajes.filter(p => p >= 80).length;
+    const porcentaje = puntajes.length ? Math.round(satisfactorias/puntajes.length*100) : 0;
+    const asociados = new Map();
+    registros.forEach(e => { const nombre=String(e.asociado||"Sin nombre").trim(); if(!asociados.has(nombre)) asociados.set(nombre,[]); asociados.get(nombre).push(e); });
+    let html = '<div class="dashboard-grid">';
+    [['Asociados evaluados',asociados.size],['Evaluaciones realizadas',registros.length],['Promedio del local',promedio+'%'],['Satisfactorio o superior',porcentaje+'%']].forEach(([t,v]) => { html += '<div class="dashboard-card"><div class="dashboard-title">'+t+'</div><div class="dashboard-value">'+v+'</div></div>'; });
+    html += '</div><h3>👥 Asociados evaluados</h3><div style="overflow-x:auto"><table class="history-table"><thead><tr><th>Asociado</th><th>Evaluaciones</th><th>Promedio</th><th>Última evaluación</th></tr></thead><tbody>';
+    [...asociados.entries()].sort((a,b)=>a[0].localeCompare(b[0],"es")).forEach(([nombre,items])=>{ const ps=items.map(e=>convertirPuntaje(e.puntaje)).filter(Number.isFinite); const prom=ps.length?Math.round(ps.reduce((a,b)=>a+b,0)/ps.length)+'%':'—'; const fechas=items.map(e=>e.fecha).filter(Boolean).sort().reverse(); html += '<tr><td><strong>'+escaparResumen(nombre)+'</strong></td><td>'+items.length+'</td><td>'+prom+'</td><td>'+fechaResumen(fechas[0]||'')+'</td></tr>'; });
+    html += '</tbody></table></div><h3 style="margin-top:25px">📚 Resultados por categoría</h3><div style="overflow-x:auto"><table class="history-table"><thead><tr><th>Categoría</th><th>Evaluaciones</th><th>Promedio</th></tr></thead><tbody>';
+    const cats = new Map(); registros.forEach(e=>{const c=String(e.categoria||'Sin categoría'); if(!cats.has(c))cats.set(c,[]); const p=convertirPuntaje(e.puntaje); if(Number.isFinite(p))cats.get(c).push(p); else cats.get(c);});
+    [...cats.entries()].sort((a,b)=>a[0].localeCompare(b[0],"es")).forEach(([c,ps])=>{const prom=ps.length?Math.round(ps.reduce((a,b)=>a+b,0)/ps.length)+'%':'—';html+='<tr><td>'+escaparResumen(c)+'</td><td>'+ps.length+'</td><td>'+prom+'</td></tr>';});
+    html += '</tbody></table></div>'; destino.innerHTML = html;
+}
+function volverDesdeResumenRestaurante() { document.getElementById("resumenRestaurante").classList.add("hidden"); document.getElementById("menuResumen").classList.remove("hidden"); }
+
+/* =========================================
    RESUMEN INDIVIDUAL DEL ASOCIADO
 ========================================= */
 let registrosResumenAsociado = [];
@@ -3556,7 +3433,7 @@ function normalizarNombre(valor) {
     return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim().replace(/\s+/g," ");
 }
 function mostrarResumenAsociado() {
-    ["inicio","evaluacion","resultado","dashboard","historial"].forEach(id => document.getElementById(id).classList.add("hidden"));
+    ["inicio","evaluacion","resultado","dashboard","historial","menuResumen","resumenRestaurante"].forEach(id => document.getElementById(id).classList.add("hidden"));
     document.getElementById("resumenAsociado").classList.remove("hidden");
     if (!resumenAsociadoCargado) {
         document.getElementById("contenidoResumenAsociado").innerHTML = '<div class="loading">Cargando evaluaciones...</div>';
@@ -3641,7 +3518,7 @@ function renderizarResumenAsociado(registros) {
 }
 function volverDesdeResumen() {
     document.getElementById("resumenAsociado").classList.add("hidden");
-    document.getElementById("inicio").classList.remove("hidden");
+    document.getElementById("menuResumen").classList.remove("hidden");
 }
 
 /* =========================================
